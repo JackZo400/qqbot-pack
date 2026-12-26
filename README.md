@@ -1,13 +1,29 @@
 # 爱绫 QQbot 一键包
 
-**做的事**：一条命令装起一个能用的 QQ 机器人后端。
+[安装脚本](install.sh) 负责生成 Docker Compose 配置并启动 QQ 机器人后端。
 协议端用 NapCat（跑官方 Linux QQ + 注入），出口是 OneBot v11，扫码登录，容器化。
 
 **不做什么**：不做人格、不做插件、不造协议。上层（Koishi / NoneBot / 自己的代码）接 OneBot 就行。
 
-## 用法
+## 先检查，再启动
 
-    bash install.sh --account <bot的QQ号>
+在仓库根目录执行。先读[环境要求](#硬要求)，再按需选择步骤。使用空的专用目录，已有同名脚本和配置会被覆盖。
+
+```bash
+bash install.sh --help
+bash install.sh --check
+bash install.sh --dry-run --dir "$HOME/qqbot"
+```
+
+`--check` 只执行环境检查。`--dry-run` 仍要求 Docker 和 Compose 可用，会写入配置及管理脚本，但不会拉取镜像或启动容器。二者分开运行。
+
+确认目录和配置后再启动。以下命令会下载镜像并创建容器：
+
+```bash
+bash install.sh --dir "$HOME/qqbot"
+```
+
+默认将 OneBot 和管理页面绑定到本机回环地址。上层可用 [dsh-onebot](https://github.com/JackZo400/dsh-onebot) 等客户端连接。扫码链接、令牌和登录数据只在自己控制的设备上处理。
 
 可选参数：
 
@@ -35,7 +51,7 @@
 - docker + docker compose 插件
 - 端口 3001 / 6099 空闲（脚本会查）
 
-## 已验证到什么程度
+## 历史验证范围
 
 在 NAS 上真跑通过一次（2026-11-17 19:33）：
 
@@ -49,7 +65,7 @@
 
 ## 已知坑
 
-- 二维码字符画在有些终端会变形，扫不动就用那行 txz.qq.com 链接去生成
+- 如果终端二维码变形，请直接查看容器里的 `/app/napcat/cache/qrcode.png`。不要把二维码、登录链接或原始日志提交给第三方网站。
 - 免费 VPS 很多给的是 1G，装之前先看 `free -m`
-- 容器里没有 dbus，日志会刷一堆 `Failed to connect to the bus`——**无害**，不影响登录
-- 数据在 `~/qqbot/data/`，换机器时整个目录拷走就行
+- 容器里没有 dbus，日志会刷一堆 `Failed to connect to the bus`——旧测试中该提示未影响二维码显示，登录结果需另行确认
+- 默认数据目录是 `~/qqbot/data/`。更换安装目录后请相应调整路径，备份时注意保护登录状态。
