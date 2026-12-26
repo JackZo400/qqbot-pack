@@ -17,6 +17,10 @@ die()  { printf '\033[31mxx\033[0m %s\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --dir|--account|--ws-port|--ui-port)
+      [[ $# -ge 2 && -n "${2:-}" && "$2" != --* ]] || die "$1 缺少参数" ;;
+  esac
+  case "$1" in
     --dir) DIR="$2"; shift 2 ;;
     --account) ACCOUNT="$2"; shift 2 ;;
     --ws-port) WS_PORT="$2"; shift 2 ;;
@@ -33,6 +37,19 @@ H
   esac
 done
 
+normalize_port() {
+  [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 )) ||
+    die "$2 需要 1 到 65535 之间的端口号"
+  printf '%d' "$((10#$1))"
+}
+
+WS_PORT=$(normalize_port "$WS_PORT" --ws-port)
+UI_PORT=$(normalize_port "$UI_PORT" --ui-port)
+[[ "$WS_PORT" != "$UI_PORT" ]] || die "两个服务不能使用同一个端口"
+[[ -z "$ACCOUNT" || "$ACCOUNT" =~ ^[0-9]+$ ]] || die "QQ 号只能包含数字"
+[[ "$IMAGE" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/@:-]*$ ]] || die "QQBOT_IMAGE 格式不正确"
+[[ "$DIR" != -* && -n "$DIR" ]] || die "请使用绝对路径或以 ./ 开头的相对路径"
+
 mem_mb() {
   awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0
 }
@@ -48,7 +65,15 @@ docker compose version >/dev/null 2>&1 || die "docker compose 插件没有。装
 [ "$(uname -m)" = "x86_64" ] || die "这套镜像只做 x86_64；$(uname -m) 得另做，别硬装"
 MEM=$(mem_mb)
 [ "$MEM" -ge 1800 ] || die "内存只有 ${MEM}MB，QQ 客户端跑不动。至少要 2GB，建议 4GB"
-AVAIL=$(df -Pm "$HOME" | awk 'NR==2{print $4}')
+# 安装目录可能在独立的磁盘上，检查最近的已存在父目录。
+disk_path="$DIR"
+while [[ ! -e "$disk_path" ]]; do
+  parent=$(dirname -- "$disk_path")
+  [[ "$parent" != "$disk_path" ]] || die "无法检查安装目录"
+  disk_path="$parent"
+done
+[[ -d "$disk_path" ]] || die "不是目录：$disk_path"
+AVAIL=$(df -Pm "$disk_path" | awk 'NR==2{print $4}')
 [ "$AVAIL" -ge 6000 ] || die "磁盘只剩 ${AVAIL}MB，镜像要 5GB 左右"
 if port_busy "$WS_PORT"; then die "端口 $WS_PORT 被占了（OneBot WS）。换一个：--ws-port 3001"; fi
 if port_busy "$UI_PORT"; then die "端口 $UI_PORT 被占了（WebUI）。换一个：--ui-port 6099"; fi
@@ -60,7 +85,7 @@ mkdir -p "$DIR/data/qq" "$DIR/data/config"
 cat > "$DIR/docker-compose.yml" <<YML
 services:
   napcat:
-    image: ${IMAGE}
+    image: '${IMAGE}'
     container_name: qqbot-napcat
     restart: unless-stopped
     environment:
@@ -86,7 +111,7 @@ cd "$(dirname "$0")" && docker compose down
 X
 cat > "$DIR/qr.sh"      <<'X'
 #!/usr/bin/env bash
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 echo "等二维码出现（Ctrl+C 退出，不影响后台运行）……"
 docker compose logs -f --tail=200 napcat | grep --line-buffered -A60 -iE 'qrcode|二维码|扫码' || docker compose logs --tail=100 napcat
 X
@@ -94,7 +119,7 @@ cat > "$DIR/logs.sh"    <<'X'
 #!/usr/bin/env bash
 cd "$(dirname "$0")" && docker compose logs -f --tail=200 napcat
 X
-chmod +x "$DIR"/*.sh
+chmod +x "$DIR"/{start,stop,qr,logs}.sh
 
 if [ "$MODE" = "dry" ]; then info "只生成配置：$DIR（没拉镜像、没起容器）"; exit 0; fi
 
@@ -110,9 +135,8 @@ cat <<EOF
 
   1. 看二维码登录：
      cd $DIR && ./qr.sh
-     （二维码会以字符画 + 图片两种形式出现；字符画扫不动的话，
-       日志里有一行「二维码解码URL」，复制到任意二维码网站生成再扫，
-       或者直接拿容器里的 /app/napcat/cache/qrcode.png）
+     终端里的二维码扫不动时，可在本机查看容器内的 /app/napcat/cache/qrcode.png。
+     登录二维码和链接请勿上传到第三方网站。
 
   2. 扫码：手机 QQ（bot 账号）扫终端里的码
 
