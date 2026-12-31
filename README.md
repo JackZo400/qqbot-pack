@@ -69,3 +69,7 @@ bash install.sh --dir "$HOME/qqbot"
 - 免费 VPS 很多给的是 1G，装之前先看 `free -m`
 - 容器里没有 dbus，日志会刷一堆 `Failed to connect to the bus`——旧测试中该提示未影响二维码显示，登录结果需另行确认
 - 默认数据目录是 `~/qqbot/data/`。更换安装目录后请相应调整路径，备份时注意保护登录状态。
+
+## License
+
+[MIT](LICENSE) © 2026 JackZo400。适用于本仓库的安装脚本与文档；下载的 NapCat、Linux QQ 及第三方 Docker 镜像仍遵循各自上游的许可与使用条款。
